@@ -165,12 +165,6 @@ Resources:
     Properties:
       AuthType: NONE
       TargetFunctionArn: !GetAtt ApiLambdaFunction.Arn
-      Cors:
-        AllowOrigins:
-          - !Sub 'https://${UiDistribution.DomainName}'
-        AllowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
-        AllowHeaders: ['authorization', 'content-type']
-        MaxAge: 86400
 
   ApiFunctionUrlPermission:
     Type: AWS::Lambda::Permission
