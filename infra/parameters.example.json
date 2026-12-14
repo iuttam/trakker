@@ -1,0 +1,9 @@
+[
+  { "ParameterKey": "EnvironmentName", "ParameterValue": "prod" },
+  { "ParameterKey": "GitHubOrg", "ParameterValue": "your-github-username" },
+  { "ParameterKey": "GitHubRepo", "ParameterValue": "trakker" },
+  { "ParameterKey": "NeonConnectionString", "ParameterValue": "Host=ep-example.us-east-2.aws.neon.tech;Database=neondb;Username=neondb_owner;Password=replace-me;SSL Mode=Require;Trust Server Certificate=true" },
+  { "ParameterKey": "JwtSigningKey", "ParameterValue": "replace-with-a-secure-random-32-char-minimum-secret" },
+  { "ParameterKey": "GoogleClientId", "ParameterValue": "" },
+  { "ParameterKey": "AppleClientId", "ParameterValue": "" }
+]

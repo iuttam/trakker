@@ -1,0 +1,243 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Trakker - Personal Hybrid Workout Tracker ($0/mo Serverless Stack)
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: prod
+    AllowedValues: [dev, prod]
+  GitHubOrg:
+    Type: String
+    Description: GitHub username or organization that owns the repository
+  GitHubRepo:
+    Type: String
+    Default: trakker
+    Description: GitHub repository name
+  ExistingGitHubOidcProviderArn:
+    Type: String
+    Default: ''
+    Description: Optional existing IAM OIDC provider ARN for token.actions.githubusercontent.com
+  NeonConnectionString:
+    Type: String
+    NoEcho: true
+    Description: PostgreSQL connection string from Neon
+  JwtSigningKey:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: HS256 JWT signing secret (at least 32 characters)
+  GoogleClientId:
+    Type: String
+    Default: ''
+    Description: Google OAuth 2.0 Client ID
+  AppleClientId:
+    Type: String
+    Default: ''
+    Description: Apple Sign-In Service ID / Client ID
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref ExistingGitHubOidcProviderArn, '']
+
+Resources:
+  # ---------------------------------------------------------------------------
+  # Frontend: S3 + CloudFront (Origin Access Control)
+  # ---------------------------------------------------------------------------
+  UiBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'trakker-ui-${EnvironmentName}-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  CloudFrontOac:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub 'trakker-oac-${EnvironmentName}'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  UiDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        HttpVersion: http2
+        Origins:
+          - Id: S3UiOrigin
+            DomainName: !GetAtt UiBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt CloudFrontOac.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: S3UiOrigin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 0
+
+  UiBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref UiBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontOacRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${UiBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${UiDistribution}'
+
+  # ---------------------------------------------------------------------------
+  # Backend: ASP.NET Core Lambdalith + Function URL
+  # ---------------------------------------------------------------------------
+  ApiLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'trakker-api-role-${EnvironmentName}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  ApiLambdaFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'trakker-api-${EnvironmentName}'
+      Runtime: dotnet8
+      Architectures: [x86_64]
+      Handler: Trakker.Api
+      Role: !GetAtt ApiLambdaRole.Arn
+      MemorySize: 512
+      Timeout: 30
+      Code:
+        ZipFile: |
+          placeholder - deployed by GitHub Actions
+      Environment:
+        Variables:
+          ASPNETCORE_ENVIRONMENT: Production
+          ConnectionStrings__DefaultConnection: !Ref NeonConnectionString
+          Jwt__SigningKey: !Ref JwtSigningKey
+          Auth__GoogleClientId: !Ref GoogleClientId
+          Auth__AppleClientId: !Ref AppleClientId
+          Auth__EnableDevLogin: 'false'
+          Cors__AllowedOrigins__0: !Sub 'https://${UiDistribution.DomainName}'
+
+  ApiFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: NONE
+      TargetFunctionArn: !GetAtt ApiLambdaFunction.Arn
+      Cors:
+        AllowOrigins:
+          - !Sub 'https://${UiDistribution.DomainName}'
+        AllowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+        AllowHeaders: ['authorization', 'content-type']
+        MaxAge: 86400
+
+  ApiFunctionUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiLambdaFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+
+  # ---------------------------------------------------------------------------
+  # CI/CD: GitHub Actions Keyless OIDC Role
+  # ---------------------------------------------------------------------------
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+      ThumbprintList:
+        - 6938fd4d98bab03faadb97b34396831e3780aea1
+
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'trakker-github-deploy-${EnvironmentName}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateOidcProvider
+                - !Ref GitHubOidcProvider
+                - !Ref ExistingGitHubOidcProviderArn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+              StringLike:
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubOrg}/${GitHubRepo}:*'
+      Policies:
+        - PolicyName: TrakkerDeployPermissions
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:UpdateFunctionCode
+                  - lambda:GetFunctionConfiguration
+                Resource: !GetAtt ApiLambdaFunction.Arn
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource:
+                  - !GetAtt UiBucket.Arn
+                  - !Sub '${UiBucket.Arn}/*'
+              - Effect: Allow
+                Action:
+                  - cloudfront:CreateInvalidation
+                Resource: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${UiDistribution}'
+
+Outputs:
+  UiBucketName:
+    Value: !Ref UiBucket
+  CloudFrontDistributionId:
+    Value: !Ref UiDistribution
+  CloudFrontUrl:
+    Value: !Sub 'https://${UiDistribution.DomainName}'
+  ApiFunctionName:
+    Value: !Ref ApiLambdaFunction
+  ApiFunctionUrl:
+    Value: !GetAtt ApiFunctionUrl.FunctionUrl
+  GitHubDeployRoleArn:
+    Value: !GetAtt GitHubDeployRole.Arn

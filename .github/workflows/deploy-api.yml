@@ -1,0 +1,66 @@
+name: Deploy API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'api/**'
+      - '.github/workflows/deploy-api.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test-migrate-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore & Test
+        run: |
+          dotnet restore Trakker.sln
+          dotnet test Trakker.sln --configuration Release --no-restore
+
+      - name: Install EF Core CLI & Build Migration Bundle
+        run: |
+          dotnet tool install --global dotnet-ef --version 8.*
+          echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
+          dotnet ef migrations bundle --project Trakker.Api/Trakker.Api.csproj --output ./efbundle --self-contained --runtime linux-x64 --force
+
+      - name: Apply Database Migrations to Neon
+        env:
+          NEON_CONNECTION_STRING: ${{ secrets.NEON_CONNECTION_STRING }}
+        run: ./efbundle --connection "$NEON_CONNECTION_STRING"
+
+      - name: Publish Lambda Package
+        run: |
+          dotnet publish Trakker.Api/Trakker.Api.csproj \
+            --configuration Release \
+            --runtime linux-x64 \
+            --self-contained false \
+            --output ./publish
+          cd publish && zip -r ../trakker-api.zip .
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Deploy to AWS Lambda
+        run: |
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_FUNCTION_NAME || 'trakker-api-prod' }}" \
+            --zip-file fileb://trakker-api.zip

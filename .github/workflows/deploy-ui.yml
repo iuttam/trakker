@@ -1,0 +1,61 @@
+name: Deploy UI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ui/**'
+      - '.github/workflows/deploy-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'ui/package-lock.json'
+
+      - name: Install & Test
+        run: |
+          npm ci
+          npx ng test --watch=false --browsers=ChromeHeadless
+
+      - name: Build Production Bundle
+        env:
+          NG_APP_API_URL: ${{ vars.API_FUNCTION_URL }}
+        run: |
+          if [ -n "$NG_APP_API_URL" ]; then
+            sed -i "s|apiUrl: ''|apiUrl: '${NG_APP_API_URL%/}'|g" src/environments/environment.prod.ts
+          fi
+          npx ng build --configuration production
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - name: Sync to S3
+        run: |
+          aws s3 sync dist/ui/browser "s3://${{ vars.UI_BUCKET_NAME }}" --delete
+
+      - name: Invalidate CloudFront Cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/*"
