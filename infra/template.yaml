@@ -34,6 +34,13 @@ Parameters:
     Type: String
     Default: ''
     Description: Apple Sign-In Service ID / Client ID
+  LambdaCodeS3Bucket:
+    Type: String
+    Description: S3 bucket containing the initial Lambda deployment zip package
+  LambdaCodeS3Key:
+    Type: String
+    Default: trakker-api.zip
+    Description: S3 object key of the initial Lambda deployment zip package
 
 Conditions:
   CreateOidcProvider: !Equals [!Ref ExistingGitHubOidcProviderArn, '']
@@ -141,8 +148,8 @@ Resources:
       MemorySize: 512
       Timeout: 30
       Code:
-        ZipFile: |
-          placeholder - deployed by GitHub Actions
+        S3Bucket: !Ref LambdaCodeS3Bucket
+        S3Key: !Ref LambdaCodeS3Key
       Environment:
         Variables:
           ASPNETCORE_ENVIRONMENT: Production
@@ -172,6 +179,14 @@ Resources:
       Action: lambda:InvokeFunctionUrl
       Principal: '*'
       FunctionUrlAuthType: NONE
+
+  ApiFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiLambdaFunction
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
 
   # ---------------------------------------------------------------------------
   # CI/CD: GitHub Actions Keyless OIDC Role
