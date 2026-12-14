@@ -40,7 +40,7 @@ jobs:
           NG_APP_API_URL: ${{ vars.API_FUNCTION_URL }}
         run: |
           if [ -n "$NG_APP_API_URL" ]; then
-            sed -i "s|apiUrl: ''|apiUrl: '${NG_APP_API_URL%/}'|g" src/environments/environment.prod.ts
+            sed -i -E "s|apiUrl: '[^']*'|apiUrl: '${NG_APP_API_URL%/}'|g" src/environments/environment.prod.ts
           fi
           npx ng build --configuration production
 
