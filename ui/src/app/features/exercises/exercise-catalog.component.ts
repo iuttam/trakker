@@ -25,7 +25,7 @@ import { ApiService } from '../../core/services/api.service';
 
       @if (showForm()) {
         <form class="card stack create-card" (ngSubmit)="createExercise()">
-          <h3>New Custom Exercise</h3>
+          <h3>New Exercise</h3>
           <div class="grid-2">
             <label class="field">
               <span>Name</span>
