@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Trakker.Api.Auth;
+using Trakker.Api.Coach;
 using Trakker.Api.Data;
 
 namespace Trakker.Api.Tests;
@@ -25,9 +26,41 @@ public class FakeOAuthIdTokenValidator : IOAuthIdTokenValidator
     }
 }
 
+public class FakeGeminiClient : IGeminiClient
+{
+    private readonly Queue<Func<IReadOnlyList<GeminiContent>, GeminiContent>> _responses = new();
+    public int CallCount { get; private set; }
+
+    public void EnqueueResponse(Func<IReadOnlyList<GeminiContent>, GeminiContent> handler) =>
+        _responses.Enqueue(handler);
+
+    public void Reset()
+    {
+        _responses.Clear();
+        CallCount = 0;
+    }
+
+    public Task<GeminiContent> GenerateContentAsync(
+        string systemInstruction,
+        IReadOnlyList<GeminiContent> contents,
+        IReadOnlyList<GeminiToolDeclaration> tools,
+        CancellationToken cancellationToken = default)
+    {
+        CallCount++;
+        if (_responses.Count == 0)
+        {
+            return Task.FromResult(new GeminiContent("model", [new GeminiPart { Text = "Default fake coach reply." }]));
+        }
+
+        var handler = _responses.Dequeue();
+        return Task.FromResult(handler(contents));
+    }
+}
+
 public class TrakkerApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _dbName = $"trakker-test-{Guid.NewGuid()}";
+    public FakeGeminiClient FakeGemini { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -55,6 +88,9 @@ public class TrakkerApiFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IOAuthIdTokenValidator>();
             services.AddSingleton<IOAuthIdTokenValidator, FakeOAuthIdTokenValidator>();
+
+            services.RemoveAll<IGeminiClient>();
+            services.AddSingleton<IGeminiClient>(FakeGemini);
 
             using var scope = services.BuildServiceProvider().CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<TrakkerDbContext>();

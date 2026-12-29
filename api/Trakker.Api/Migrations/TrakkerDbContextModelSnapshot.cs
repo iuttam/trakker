@@ -22,6 +22,53 @@ namespace Trakker.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Trakker.Api.Domain.Entities.CoachRecommendation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("NOW()");
+
+                    b.Property<Guid?>("LastSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("last_session_id");
+
+                    b.Property<DateOnly>("RecommendationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("recommendation_date");
+
+                    b.Property<Guid?>("SuggestedRoutineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suggested_routine_id");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("summary");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LastSessionId");
+
+                    b.HasIndex("SuggestedRoutineId");
+
+                    b.HasIndex("UserId", "RecommendationDate")
+                        .IsUnique();
+
+                    b.ToTable("coach_recommendations", (string)null);
+                });
+
             modelBuilder.Entity("Trakker.Api.Domain.Entities.Exercise", b =>
                 {
                     b.Property<Guid>("Id")
@@ -783,6 +830,31 @@ namespace Trakker.Api.Migrations
                         .HasFilter("status = 'completed'");
 
                     b.ToTable("workout_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("Trakker.Api.Domain.Entities.CoachRecommendation", b =>
+                {
+                    b.HasOne("Trakker.Api.Domain.Entities.WorkoutSession", "LastSession")
+                        .WithMany()
+                        .HasForeignKey("LastSessionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Trakker.Api.Domain.Entities.Routine", "SuggestedRoutine")
+                        .WithMany()
+                        .HasForeignKey("SuggestedRoutineId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Trakker.Api.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LastSession");
+
+                    b.Navigation("SuggestedRoutine");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Trakker.Api.Domain.Entities.Exercise", b =>

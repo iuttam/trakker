@@ -13,6 +13,7 @@ public class TrakkerDbContext(DbContextOptions<TrakkerDbContext> options) : DbCo
     public DbSet<WorkoutSession> WorkoutSessions => Set<WorkoutSession>();
     public DbSet<SessionExercise> SessionExercises => Set<SessionExercise>();
     public DbSet<ExerciseSet> ExerciseSets => Set<ExerciseSet>();
+    public DbSet<CoachRecommendation> CoachRecommendations => Set<CoachRecommendation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -249,6 +250,42 @@ public class TrakkerDbContext(DbContextOptions<TrakkerDbContext> options) : DbCo
             if (isNpgsql)
             {
                 entity.Property(e => e.Id).HasDefaultValueSql("gen_random_uuid()");
+            }
+        });
+
+        modelBuilder.Entity<CoachRecommendation>(entity =>
+        {
+            entity.ToTable("coach_recommendations");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.UserId).HasColumnName("user_id").IsRequired();
+            entity.Property(e => e.RecommendationDate).HasColumnName("recommendation_date").IsRequired();
+            entity.Property(e => e.LastSessionId).HasColumnName("last_session_id");
+            entity.Property(e => e.Summary).HasColumnName("summary").IsRequired();
+            entity.Property(e => e.SuggestedRoutineId).HasColumnName("suggested_routine_id");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
+
+            entity.HasIndex(e => new { e.UserId, e.RecommendationDate }).IsUnique();
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.LastSession)
+                .WithMany()
+                .HasForeignKey(e => e.LastSessionId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(e => e.SuggestedRoutine)
+                .WithMany()
+                .HasForeignKey(e => e.SuggestedRoutineId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            if (isNpgsql)
+            {
+                entity.Property(e => e.Id).HasDefaultValueSql("gen_random_uuid()");
+                entity.Property(e => e.CreatedAt).HasDefaultValueSql("NOW()");
             }
         });
     }
