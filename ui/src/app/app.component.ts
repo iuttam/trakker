@@ -1,12 +1,13 @@
-import { Component, OnInit, effect, inject } from '@angular/core';
+import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiService } from './core/services/api.service';
 import { AuthService } from './core/services/auth.service';
+import { CoachDrawerComponent } from './features/coach/coach-drawer.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CoachDrawerComponent],
   template: `
     @if (auth.isAuthenticated()) {
       <header class="topbar">
@@ -22,6 +23,10 @@ import { AuthService } from './core/services/auth.service';
             <a routerLink="/exercises" routerLinkActive="active">Catalog</a>
             <a routerLink="/profile" routerLinkActive="active">Profile</a>
           </nav>
+
+          <button type="button" class="btn btn-sm coach-trigger" (click)="coachOpen.set(true)">
+            ✨ Ask Coach
+          </button>
         </div>
       </header>
 
@@ -38,6 +43,8 @@ import { AuthService } from './core/services/auth.service';
     </main>
 
     @if (auth.isAuthenticated()) {
+      <app-coach-drawer [open]="coachOpen()" (close)="coachOpen.set(false)" />
+
       <nav class="mobile-nav">
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
         <a routerLink="/routines" routerLinkActive="active">Routines</a>
@@ -74,6 +81,10 @@ import { AuthService } from './core/services/auth.service';
       width: 28px;
       height: 28px;
       border-radius: 7px;
+    }
+    .coach-trigger {
+      border-color: rgba(34, 211, 238, 0.45);
+      color: var(--accent);
     }
     .desktop-nav {
       display: flex;
@@ -145,6 +156,7 @@ import { AuthService } from './core/services/auth.service';
 export class AppComponent implements OnInit {
   readonly auth = inject(AuthService);
   readonly api = inject(ApiService);
+  readonly coachOpen = signal(false);
 
   constructor() {
     effect(() => {
