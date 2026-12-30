@@ -142,6 +142,33 @@ public class CoachWorkflowTests(TrakkerApiFactory factory) : IClassFixture<Trakk
     }
 
     [Fact]
+    public async Task Chat_PreservesThoughtSignatureExtensionDataAcrossToolTurns()
+    {
+        await AuthenticateAsync("coach-sig@example.com");
+        factory.FakeGemini.Reset();
+
+        var sigJson = "{\"functionCall\":{\"name\":\"get_routines\",\"args\":{}},\"thoughtSignature\":\"sig-abc-123\"}";
+        var partWithSig = JsonSerializer.Deserialize<GeminiPart>(sigJson)!;
+
+        factory.FakeGemini.EnqueueResponse(_ => new GeminiContent("model", [partWithSig]));
+
+        IReadOnlyList<GeminiContent>? capturedContents = null;
+        factory.FakeGemini.EnqueueResponse(contents =>
+        {
+            capturedContents = contents;
+            return new GeminiContent("model", [new GeminiPart { Text = "All set." }]);
+        });
+
+        var res = await _client.PostAsJsonAsync("/api/coach/chat", new CoachChatRequest("List my routines"));
+        res.EnsureSuccessStatusCode();
+
+        Assert.NotNull(capturedContents);
+        var echoedModelPart = capturedContents![1].Parts[0];
+        var serialized = JsonSerializer.Serialize(echoedModelPart);
+        Assert.Contains("sig-abc-123", serialized);
+    }
+
+    [Fact]
     public async Task Chat_WhenGeminiRateLimited_Returns429()
     {
         await AuthenticateAsync("coach-429@example.com");

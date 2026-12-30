@@ -33,12 +33,19 @@ public record GeminiPart
     [JsonPropertyName("functionResponse")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GeminiFunctionResponse? FunctionResponse { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; init; }
 }
 
 public record GeminiContent(
     [property: JsonPropertyName("role")] string Role,
     [property: JsonPropertyName("parts")] IReadOnlyList<GeminiPart> Parts
-);
+)
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; init; }
+}
 
 public record GeminiToolDeclaration(
     [property: JsonPropertyName("name")] string Name,

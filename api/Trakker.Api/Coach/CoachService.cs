@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Trakker.Api.Contracts;
@@ -171,7 +172,10 @@ public class CoachService(
             if (functionCalls.Count == 0)
             {
                 var replyText = string.Join("\n", modelContent.Parts
-                    .Where(p => !string.IsNullOrWhiteSpace(p.Text))
+                    .Where(p => !string.IsNullOrWhiteSpace(p.Text)
+                                && !(p.ExtensionData is not null
+                                     && p.ExtensionData.TryGetValue("thought", out var isThought)
+                                     && isThought.ValueKind == JsonValueKind.True))
                     .Select(p => p.Text!.Trim()));
 
                 if (string.IsNullOrWhiteSpace(replyText))
