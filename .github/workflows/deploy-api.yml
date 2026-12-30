@@ -33,10 +33,9 @@ jobs:
           dotnet restore Trakker.sln
           dotnet test Trakker.sln --configuration Release --no-restore
 
-      - name: Install EF Core CLI & Build Migration Bundle
+      - name: Restore EF Core CLI & Build Migration Bundle
         run: |
-          dotnet tool install --global dotnet-ef --version 8.*
-          echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
+          dotnet tool restore
           dotnet ef migrations bundle --project Trakker.Api/Trakker.Api.csproj --output ./efbundle --self-contained --runtime linux-x64 --force
 
       - name: Apply Database Migrations to Neon
