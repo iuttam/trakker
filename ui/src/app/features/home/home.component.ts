@@ -1,7 +1,11 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { RoutineDto, WorkoutSessionSummaryDto } from '../../core/models/trakker.models';
+import {
+  CoachRecommendationResponse,
+  RoutineDto,
+  WorkoutSessionSummaryDto
+} from '../../core/models/trakker.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { formatDateTime, formatDistance, formatDuration } from '../../core/utils/format';
@@ -25,6 +29,44 @@ import { formatDateTime, formatDistance, formatDuration } from '../../core/utils
       @if (error()) {
         <div class="error-banner">{{ error() }}</div>
       }
+
+      <section class="section">
+        <div class="card coach-card">
+          <div class="coach-card-head">
+            <div class="coach-title">✨ Today's Coach Recommendation</div>
+            <button
+              type="button"
+              class="btn btn-sm"
+              [disabled]="recLoading()"
+              (click)="loadRecommendation(true)"
+            >
+              {{ recLoading() ? 'Thinking...' : 'Refresh' }}
+            </button>
+          </div>
+
+          @if (recLoading() && !recommendation()) {
+            <p class="coach-muted">Analyzing your recent training...</p>
+          } @else if (recError()) {
+            <p class="coach-muted">{{ recError() }}</p>
+          } @else {
+            @if (recommendation(); as rec) {
+              <p class="coach-summary">{{ rec.summary }}</p>
+              @if (rec.suggestedRoutineId) {
+                <div class="coach-actions">
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    [disabled]="starting()"
+                    (click)="startSession({ routineId: rec.suggestedRoutineId! })"
+                  >
+                    Begin "{{ rec.suggestedRoutineName }}"
+                  </button>
+                </div>
+              }
+            }
+          }
+        </div>
+      </section>
 
       @if (routines().length > 0) {
         <section class="section">
@@ -166,6 +208,36 @@ import { formatDateTime, formatDistance, formatDuration } from '../../core/utils
       font-size: 0.86rem;
       color: var(--text-muted);
     }
+    .coach-card {
+      border-color: rgba(34, 211, 238, 0.35);
+      background: linear-gradient(180deg, rgba(34, 211, 238, 0.06), var(--bg-card));
+    }
+    .coach-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.55rem;
+    }
+    .coach-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      color: var(--accent);
+    }
+    .coach-summary {
+      margin: 0;
+      font-size: 0.93rem;
+      line-height: 1.5;
+      white-space: pre-line;
+    }
+    .coach-muted {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+    .coach-actions {
+      margin-top: 0.8rem;
+    }
   `]
 })
 export class HomeComponent implements OnInit {
@@ -178,6 +250,9 @@ export class HomeComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly sessions = signal<WorkoutSessionSummaryDto[]>([]);
   readonly routines = signal<RoutineDto[]>([]);
+  readonly recommendation = signal<CoachRecommendationResponse | null>(null);
+  readonly recLoading = signal(true);
+  readonly recError = signal<string | null>(null);
 
   readonly formatDuration = formatDuration;
   readonly formatDistance = formatDistance;
@@ -198,6 +273,23 @@ export class HomeComponent implements OnInit {
         this.loading.set(false);
       }
     });
+
+    this.loadRecommendation(false);
+  }
+
+  loadRecommendation(refresh: boolean): void {
+    this.recLoading.set(true);
+    this.recError.set(null);
+    this.api.getCoachRecommendation(refresh).subscribe({
+      next: (rec) => {
+        this.recommendation.set(rec);
+        this.recLoading.set(false);
+      },
+      error: (err) => {
+        this.recError.set(err?.error?.error ?? 'Coach recommendation is unavailable right now.');
+        this.recLoading.set(false);
+      }
+    });
   }
 
   beginRoutine(routine: RoutineDto): void {
@@ -208,7 +300,7 @@ export class HomeComponent implements OnInit {
     this.startSession({ title: 'Quick Workout' });
   }
 
-  private startSession(payload: { routineId?: string; title?: string }): void {
+  startSession(payload: { routineId?: string; title?: string }): void {
     this.starting.set(true);
     this.error.set(null);
     this.api.startSession(payload).subscribe({

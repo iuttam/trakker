@@ -3,6 +3,9 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, catchError, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  CoachChatRequest,
+  CoachChatResponse,
+  CoachRecommendationResponse,
   CreateExerciseRequest,
   ExerciseDto,
   ExerciseSetDto,
@@ -143,5 +146,16 @@ export class ApiService {
     return this.http.post<void>(`${this.baseUrl}/api/sessions/${sessionId}/discard`, {}).pipe(
       tap(() => this.activeSession.set(null))
     );
+  }
+
+  // AI Coach
+  coachChat(request: CoachChatRequest): Observable<CoachChatResponse> {
+    return this.http.post<CoachChatResponse>(`${this.baseUrl}/api/coach/chat`, request);
+  }
+
+  getCoachRecommendation(refresh = false): Observable<CoachRecommendationResponse> {
+    return this.http.get<CoachRecommendationResponse>(`${this.baseUrl}/api/coach/recommendation`, {
+      params: { refresh }
+    });
   }
 }

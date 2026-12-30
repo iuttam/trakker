@@ -137,3 +137,44 @@ export interface WorkoutSessionDetailDto {
   notes: string | null;
   exercises: SessionExerciseDto[];
 }
+
+export interface CoachChatMessageDto {
+  role: 'user' | 'model';
+  content: string;
+}
+
+export interface CoachChatRequest {
+  message: string;
+  history?: CoachChatMessageDto[];
+}
+
+export interface ProposedRoutineExerciseDto {
+  exerciseId: string;
+  exerciseName: string;
+  trackingType: TrackingType;
+  targetSets: number;
+  targetReps: number | null;
+  targetWeight: number | null;
+  targetSec: number | null;
+  notes: string | null;
+}
+
+export interface ProposedRoutineDto {
+  name: string;
+  notes: string | null;
+  exercises: ProposedRoutineExerciseDto[];
+}
+
+export interface CoachChatResponse {
+  reply: string;
+  proposedRoutine: ProposedRoutineDto | null;
+}
+
+export interface CoachRecommendationResponse {
+  date: string;
+  summary: string;
+  suggestedRoutineId: string | null;
+  suggestedRoutineName: string | null;
+  fromCache: boolean;
+  generatedAt: string;
+}
